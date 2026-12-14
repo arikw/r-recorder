@@ -1,5 +1,6 @@
 /*
 * Copyright 2024 Dmytro Ponomarenko
+* Modified in 2026 by the R-Recorder fork.
 *
 * Licensed under the Apache License, Version 2.0 (the "License");
 * you may not use this file except in compliance with the License.
@@ -194,6 +195,15 @@ class RecordsDataSourceImpl @Inject internal constructor(
                     )
                     if (updated == 0) {
                         throw Exception("No records updated")
+                    }
+                    // The copy in the folder the user picked gets the new name too. The record
+                    // itself is already renamed, so a failure here is only logged.
+                    try {
+                        if (!fileDataSource.renameInCustomFolder(renamed, File(record.path).name)) {
+                            Timber.e("Failed to rename the copy of ${record.name} in the picked folder")
+                        }
+                    } catch (e: Exception) {
+                        Timber.e(e)
                     }
                     true
                 } catch (e: Exception) {

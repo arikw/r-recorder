@@ -48,6 +48,9 @@ interface PrefsV2 {
     /** The folder picked for [StorageLocation.CUSTOM], as a document tree Uri, or null if none. */
     var customStorageTreeUri: String?
 
+    /** Suggestions to rename a copy in the picked folder that the user declined ([CopyRename.key]). */
+    var declinedCopyRenames: Set<String>
+
     var activeRecordId: Long
     //Stores the last recorded record id. It is not gets cleared after recording stops.
     // It gets overwritten after new recording starts.

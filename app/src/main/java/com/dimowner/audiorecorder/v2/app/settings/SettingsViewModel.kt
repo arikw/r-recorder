@@ -48,6 +48,7 @@ import com.dimowner.audiorecorder.v2.data.model.BitRate
 import com.dimowner.audiorecorder.v2.data.model.ChannelCount
 import com.dimowner.audiorecorder.v2.data.model.RecordingFormat
 import com.dimowner.audiorecorder.v2.data.model.SampleRate
+import com.dimowner.audiorecorder.v2.data.model.CopyRename
 import com.dimowner.audiorecorder.v2.data.model.StorageLocation
 import com.dimowner.audiorecorder.v2.data.model.isSystemAudioCaptureSupported
 import com.dimowner.audiorecorder.v2.di.qualifiers.IoDispatcher
@@ -170,6 +171,7 @@ internal class SettingsViewModel @Inject constructor(
             val recordsDuration = recordsDataSource.getRecordTotalDuration()
             val rawAvailableSpaceBytes = fileDataSource.getAvailableSpace()
             val storageFolderText = storageFolderText(prefs.storageLocation)
+            val storageFolderUri = fileDataSource.getRecordingFolderDocumentUri()
             val settings = _state.value.recordingSettings.firstOrNull { it.recordingFormat.isSelected }
             val availableTimeMills = spaceToRecordingTimeMills(
                 rawAvailableSpaceBytes,
@@ -190,6 +192,7 @@ internal class SettingsViewModel @Inject constructor(
                     audioSourceOptions = supportedAudioSources(),
                     storageLocation = prefs.storageLocation,
                     storageFolderText = storageFolderText,
+                    storageFolderUri = storageFolderUri,
                 )
             }
             recordsDataSource.removeOutdatedTrashRecords()
@@ -462,6 +465,9 @@ internal class SettingsViewModel @Inject constructor(
             SettingsScreenAction.UnlockLegacyAppSwitch -> unlockLegacyAppSwitch()
             is SettingsScreenAction.SetStorageLocation -> setStorageLocation(action.value)
             is SettingsScreenAction.SetCustomStorageFolder -> setCustomStorageFolder(action.uri)
+            SettingsScreenAction.CheckCopyNames -> checkCopyNames()
+            is SettingsScreenAction.ApplyCopyRenames -> applyCopyRenames(action.approved, action.declined)
+            SettingsScreenAction.CloseCopyRenames -> _state.value = _state.value.copy(copyRenames = null)
         }
     }
 
@@ -487,6 +493,35 @@ internal class SettingsViewModel @Inject constructor(
         }
         prefs.customStorageTreeUri = uri.toString()
         setStorageLocation(StorageLocation.CUSTOM)
+    }
+
+    /**
+     * Looks for copies in the picked folder still named as before their recording was renamed,
+     * including ones declined before, since the user asked for this check.
+     */
+    private fun checkCopyNames() {
+        viewModelScope.launch(ioDispatcher) {
+            val renames = try {
+                val files = recordsDataSource.getAllRecords().map { File(it.path) }
+                fileDataSource.findCustomFolderRenames(files, includeDeclined = true)
+            } catch (e: Exception) {
+                Timber.e(e, "Failed to check names in the picked folder")
+                emptyList()
+            }
+            withContext(mainDispatcher) {
+                _state.value = _state.value.copy(copyRenames = renames)
+            }
+        }
+    }
+
+    private fun applyCopyRenames(approved: List<CopyRename>, declined: List<CopyRename>) {
+        _state.value = _state.value.copy(copyRenames = null)
+        viewModelScope.launch(ioDispatcher) {
+            if (declined.isNotEmpty()) {
+                prefs.declinedCopyRenames = prefs.declinedCopyRenames + declined.map { it.key }
+            }
+            approved.forEach { fileDataSource.renameCustomFolderCopy(it) }
+        }
     }
 
     private fun storageFolderText(location: StorageLocation): String {
@@ -578,4 +613,7 @@ internal sealed class SettingsScreenAction {
     data object UnlockLegacyAppSwitch : SettingsScreenAction()
     data class SetStorageLocation(val value: StorageLocation) : SettingsScreenAction()
     data class SetCustomStorageFolder(val uri: Uri) : SettingsScreenAction()
+    data object CheckCopyNames : SettingsScreenAction()
+    data class ApplyCopyRenames(val approved: List<CopyRename>, val declined: List<CopyRename>) : SettingsScreenAction()
+    data object CloseCopyRenames : SettingsScreenAction()
 }

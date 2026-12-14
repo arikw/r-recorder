@@ -1,5 +1,6 @@
 /*
 * Copyright 2024 Dmytro Ponomarenko
+* Modified in 2026 by the R-Recorder fork.
 *
 * Licensed under the Apache License, Version 2.0 (the "License");
 * you may not use this file except in compliance with the License.
@@ -88,6 +89,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.dimowner.audiorecorder.v2.data.model.CopyRename
 import timber.log.Timber
 import java.io.File
 import java.io.IOException
@@ -210,6 +212,8 @@ class HomeViewModel @Inject constructor(
         bindPlaybackService()
         bindRecordingService()
         subscribePlayerUpdates()
+
+        checkCustomFolderNames()
 
         // Register AudioManagerHelper and subscribe to Bluetooth mic state
         _state.value = _state.value.copy(alwaysUseBluetoothMic = prefs.alwaysUseBluetoothMic)
@@ -1342,6 +1346,9 @@ class HomeViewModel @Inject constructor(
             }
             HomeScreenAction.RestoreBrokenRecord -> restoreBrokenRecord()
             HomeScreenAction.DismissBrokenRecordDialog -> dismissBrokenRecordDialog()
+            is HomeScreenAction.ApplyCopyRenames -> applyCopyRenames(action.approved, action.declined)
+            HomeScreenAction.PostponeCopyRenames -> _state.value = _state.value.copy(copyRenames = emptyList())
+            HomeScreenAction.OpenRecordingFolder -> openRecordingFolder()
             HomeScreenAction.DismissLocalStorageInfoDialog -> dismissLocalStorageInfoDialog()
             HomeScreenAction.ShowDescriptionDialog -> showDescriptionDialog()
             is HomeScreenAction.SaveActiveRecordDescription -> saveActiveRecordDescription(action.description, action.writeToFile)
@@ -1434,6 +1441,50 @@ class HomeViewModel @Inject constructor(
                     showLoadingProgress(false)
                 }
                 handleError(context.getString(R.string.error_broken_record_restore_failed))
+            }
+        }
+    }
+
+    /**
+     * Copies in the picked folder still named as before a rename: suggest renaming them, and let
+     * the user approve each one. Nothing is renamed without that.
+     */
+    private fun checkCustomFolderNames() {
+        viewModelScope.launch(ioDispatcher) {
+            val renames = try {
+                val files = recordsDataSource.getAllRecords().map { File(it.path) }
+                fileDataSource.findCustomFolderRenames(files)
+            } catch (e: Exception) {
+                Timber.e(e, "Failed to check names in the picked folder")
+                emptyList()
+            }
+            if (renames.isNotEmpty()) {
+                withContext(mainDispatcher) {
+                    _state.value = _state.value.copy(copyRenames = renames)
+                }
+            }
+        }
+    }
+
+    private fun openRecordingFolder() {
+        val uri = fileDataSource.getRecordingFolderDocumentUri()
+        if (uri != null) {
+            emitEvent(HomeScreenEvent.OpenFolder(uri))
+        } else {
+            val context: Context = getApplication<Application>().applicationContext
+            emitEvent(HomeScreenEvent.ShowErrorSnack(context.getString(R.string.storage_open_folder_private)))
+        }
+    }
+
+    private fun applyCopyRenames(approved: List<CopyRename>, declined: List<CopyRename>) {
+        _state.value = _state.value.copy(copyRenames = emptyList())
+        viewModelScope.launch(ioDispatcher) {
+            if (declined.isNotEmpty()) {
+                prefs.declinedCopyRenames = prefs.declinedCopyRenames + declined.map { it.key }
+            }
+            val failed = approved.count { !fileDataSource.renameCustomFolderCopy(it) }
+            if (failed > 0) {
+                Timber.e("Failed to rename $failed copies in the picked folder")
             }
         }
     }
@@ -1548,6 +1599,8 @@ data class HomeScreenState(
     // Broken record detection and restoration
     val showBrokenRecordDialog: Boolean = false,
     val brokenRecord: Record? = null,
+    // Copies in the picked folder that still have an old name, to rename with the user's approval
+    val copyRenames: List<CopyRename> = emptyList(),
     // One-time info that recordings are stored locally only
 //    val showLocalStorageInfoDialog: Boolean = false,
 ) {
@@ -1602,6 +1655,9 @@ sealed class HomeScreenAction {
     data class DismissRenameAfterRecordingDialog(val dontAskAgain: Boolean) : HomeScreenAction()
     data object RestoreBrokenRecord : HomeScreenAction()
     data object DismissBrokenRecordDialog : HomeScreenAction()
+    data class ApplyCopyRenames(val approved: List<CopyRename>, val declined: List<CopyRename>) : HomeScreenAction()
+    data object PostponeCopyRenames : HomeScreenAction()
+    data object OpenRecordingFolder : HomeScreenAction()
     data object DismissLocalStorageInfoDialog : HomeScreenAction()
     data object ShowDescriptionDialog : HomeScreenAction()
     data class SaveActiveRecordDescription(val description: String, val writeToFile: Boolean) : HomeScreenAction()
@@ -1612,6 +1668,7 @@ sealed class HomeScreenEvent {
     data class RecordMovedToRecycleSnack(val recordId: Long, val recordName: String?) :
         HomeScreenEvent()
     data object ShowImportErrorError : HomeScreenEvent()
+    data class OpenFolder(val folderUri: String) : HomeScreenEvent()
     data class ShowErrorSnack(val message: String) : HomeScreenEvent()
     data class ShowInfoSnack(val message: String) : HomeScreenEvent()
     data class RecordInformationEvent(val recordInfo: RecordInfoState) : HomeScreenEvent()

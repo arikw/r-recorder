@@ -19,6 +19,7 @@ package com.dimowner.audiorecorder.v2.data
 
 import android.content.Context
 import com.dimowner.audiorecorder.exception.CantCreateFileException
+import com.dimowner.audiorecorder.v2.data.model.CopyRename
 import java.io.File
 
 interface FileDataSource {
@@ -32,6 +33,12 @@ interface FileDataSource {
      */
     fun getPublicRecordingDir(): File?
 
+    /**
+     * The folder new recordings end up in, as a document Uri Android's Files app can open, or
+     * null for the app's own folder, which the Files app does not show.
+     */
+    fun getRecordingFolderDocumentUri(): String?
+
     /** The app's own folder under Android/data. */
     fun getPrivateRecordingDir(): File?
 
@@ -40,6 +47,24 @@ interface FileDataSource {
      * setting asks for one. Returns false when the copy was needed but failed.
      */
     fun copyToCustomFolder(file: File): Boolean
+
+    /**
+     * After a recording was renamed to [file], renames its copy in the picked folder too, if one
+     * named [oldFileName] is there (whatever the current storage location setting, since a copy
+     * made earlier stays there). Returns false when a copy was found but could not be renamed.
+     */
+    fun renameInCustomFolder(file: File, oldFileName: String): Boolean
+
+    /**
+     * Looks for copies in the picked folder left with an old name by renames made before the app
+     * renamed copies too, and suggests new names for them. Changes nothing. [files] are the
+     * recordings' own files. Suggestions the user declined before are left out, unless
+     * [includeDeclined].
+     */
+    fun findCustomFolderRenames(files: List<File>, includeDeclined: Boolean = false): List<CopyRename>
+
+    /** Renames a copy in the picked folder as suggested. Returns false when it failed. */
+    fun renameCustomFolderCopy(rename: CopyRename): Boolean
 
     @Throws(CantCreateFileException::class)
     fun createRecordFile(fileName: String): File

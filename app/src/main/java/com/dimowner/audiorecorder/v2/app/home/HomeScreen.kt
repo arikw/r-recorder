@@ -1,5 +1,6 @@
 /*
  * Copyright 2024 Dmytro Ponomarenko
+ * Modified in 2026 by the R-Recorder fork.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -77,6 +78,7 @@ import com.dimowner.audiorecorder.v2.app.ComposableLifecycle
 import com.dimowner.audiorecorder.v2.app.DeleteDialog
 import com.dimowner.audiorecorder.v2.app.EditDescriptionDialog
 import com.dimowner.audiorecorder.v2.app.RenameAlertDialog
+import com.dimowner.audiorecorder.v2.app.components.openFolderInFiles
 import com.dimowner.audiorecorder.v2.app.SaveAsDialog
 import com.dimowner.audiorecorder.v2.app.UpdateNameAndDescriptionDialog
 import com.dimowner.audiorecorder.v2.app.isDescriptionFileWriteSupported
@@ -217,6 +219,10 @@ internal fun HomeScreen(
         event.flowWithLifecycle(lifecycleOwner.lifecycle, Lifecycle.State.STARTED)
             .collect { event ->
                 when (event) {
+                    is HomeScreenEvent.OpenFolder -> {
+                        openFolderInFiles(context, event.folderUri)
+                    }
+
                     is HomeScreenEvent.ShowImportErrorError -> {
                         Timber.v("ON EVENT: ShowImportErrorError")
                     }
@@ -282,6 +288,7 @@ internal fun HomeScreen(
             onImportClick = {
                 launcher.launch("audio/*")
             },
+            onOpenFolderClick = { onAction(HomeScreenAction.OpenRecordingFolder) },
             onHomeMenuItemClick = {
                 when (it) {
                     HomeDropDownMenuItemId.SHARE -> {
@@ -620,6 +627,17 @@ internal fun HomeScreen(
 //                        dismissButton = stringResource(id = R.string.btn_got_it)
 //                    )
 //                }
+                if (uiState.copyRenames.isNotEmpty() && !uiState.showBrokenRecordDialog) {
+                    CopyRenameDialog(
+                        renames = uiState.copyRenames,
+                        onApply = { approved, declined ->
+                            onAction(HomeScreenAction.ApplyCopyRenames(approved, declined))
+                        },
+                        onPostpone = {
+                            onAction(HomeScreenAction.PostponeCopyRenames)
+                        },
+                    )
+                }
                 if (uiState.showBrokenRecordDialog) {
                     BrokenRecordDialog(
                         recordName = uiState.brokenRecord?.name ?: "",

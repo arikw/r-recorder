@@ -17,9 +17,14 @@
 
 package com.dimowner.audiorecorder.v2.app.settings
 
+import android.net.Uri
 import android.os.Build
 import android.text.format.Formatter
 import android.widget.Toast
+import androidx.compose.runtime.LaunchedEffect
+import com.dimowner.audiorecorder.v2.app.home.CopyRenameDialog
+import com.dimowner.audiorecorder.v2.app.components.openFolderInFiles
+import com.dimowner.audiorecorder.v2.data.model.StorageLocation
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -207,7 +212,32 @@ internal fun SettingsScreen(
                     enabled = uiState.isRecordingSettingEditable,
                     onSelect = { onAction(SettingsScreenAction.SetStorageLocation(it)) },
                     onFolderPicked = { onAction(SettingsScreenAction.SetCustomStorageFolder(it)) },
+                    onOpenFolder = uiState.storageFolderUri?.let { uri ->
+                        { openFolderInFiles(context, uri) }
+                    },
+                    onCheckNames = if (uiState.storageLocation == StorageLocation.CUSTOM) {
+                        { onAction(SettingsScreenAction.CheckCopyNames) }
+                    } else {
+                        null
+                    },
                 )
+                val copyRenames = uiState.copyRenames
+                if (copyRenames != null) {
+                    if (copyRenames.isEmpty()) {
+                        LaunchedEffect(copyRenames) {
+                            Toast.makeText(context, R.string.storage_names_ok, Toast.LENGTH_SHORT).show()
+                            onAction(SettingsScreenAction.CloseCopyRenames)
+                        }
+                    } else {
+                        CopyRenameDialog(
+                            renames = copyRenames,
+                            onApply = { approved, declined ->
+                                onAction(SettingsScreenAction.ApplyCopyRenames(approved, declined))
+                            },
+                            onPostpone = { onAction(SettingsScreenAction.CloseCopyRenames) },
+                        )
+                    }
+                }
                 ResetRecordingSettingsPanel(
                     sizePerMin = stringResource(id = R.string.size_per_min, uiState.sizePerMin),
                     recordingSettingsText = uiState.recordingSettingsText,
@@ -523,3 +553,4 @@ fun SettingsScreenPreview() {
         isLegacyAppUser = true,
     ), {})
 }
+

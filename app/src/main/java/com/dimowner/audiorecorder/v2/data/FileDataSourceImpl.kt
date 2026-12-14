@@ -33,6 +33,7 @@ import com.dimowner.audiorecorder.v2.data.extensions.markFileAsDeleted
 import com.dimowner.audiorecorder.v2.data.extensions.renameFileWithExtension
 import com.dimowner.audiorecorder.v2.data.extensions.requestAllocateSpace
 import com.dimowner.audiorecorder.v2.data.extensions.unmarkFileAsDeleted
+import com.dimowner.audiorecorder.v2.data.model.CopyRename
 import com.dimowner.audiorecorder.v2.data.model.StorageLocation
 import dagger.hilt.android.qualifiers.ApplicationContext
 import timber.log.Timber
@@ -59,6 +60,27 @@ class FileDataSourceImpl @Inject internal constructor(
             StorageLocation.PUBLIC -> getPublicRecordingDir() ?: privateRecordDirectory
             // A picked folder gets a copy once the recording is finished, see copyToCustomFolder.
             StorageLocation.PRIVATE, StorageLocation.CUSTOM -> privateRecordDirectory
+        }
+    }
+
+    override fun getRecordingFolderDocumentUri(): String? {
+        return when (prefs.storageLocation) {
+            StorageLocation.PRIVATE -> null
+            StorageLocation.PUBLIC -> getPublicRecordingDir()?.let { dir ->
+                val root = Environment.getExternalStorageDirectory().absolutePath
+                val path = dir.absolutePath.removePrefix(root).removePrefix("/")
+                DocumentsContract.buildDocumentUri(
+                    "com.android.externalstorage.documents", "primary:$path"
+                ).toString()
+            }
+            StorageLocation.CUSTOM -> prefs.customStorageTreeUri?.let { tree ->
+                runCatching {
+                    val treeUri = Uri.parse(tree)
+                    DocumentsContract.buildDocumentUriUsingTree(
+                        treeUri, DocumentsContract.getTreeDocumentId(treeUri)
+                    ).toString()
+                }.getOrNull()
+            }
         }
     }
 
@@ -103,6 +125,107 @@ class FileDataSourceImpl @Inject internal constructor(
         }
     }
 
+    override fun renameInCustomFolder(file: File, oldFileName: String): Boolean {
+        val treeUri = prefs.customStorageTreeUri?.let { Uri.parse(it) } ?: return true
+        val newFileName = file.name
+        if (oldFileName == newFileName) return true
+        return try {
+            val children = listPickedFolder(treeUri)
+            // The copy is byte for byte the same as the app's own file, so its size must match:
+            // another file that only happens to share the name is left alone.
+            val copyId = children.firstOrNull {
+                it.name == oldFileName && it.size == file.length()
+            }?.id
+            val newNameTaken = children.any { it.name == newFileName }
+            val id = copyId ?: return true // No copy in the picked folder: nothing to rename.
+            if (newNameTaken) {
+                Timber.e("Not renaming the copy of $oldFileName: $newFileName already exists in the picked folder")
+                return false
+            }
+            val copyUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, id)
+            DocumentsContract.renameDocument(context.contentResolver, copyUri, newFileName) != null
+        } catch (e: Exception) {
+            Timber.e(e, "Failed to rename the copy of $oldFileName in the picked folder")
+            false
+        }
+    }
+
+    override fun findCustomFolderRenames(files: List<File>, includeDeclined: Boolean): List<CopyRename> {
+        val treeUri = prefs.customStorageTreeUri?.let { Uri.parse(it) } ?: return emptyList()
+        val children = try {
+            listPickedFolder(treeUri)
+        } catch (e: Exception) {
+            Timber.e(e, "Failed to list the picked folder")
+            return emptyList()
+        }
+        val namesInFolder = children.map { it.name }.toSet()
+        // A copy that already carries some recording's name belongs to that recording.
+        val recordFileNames = files.map { it.name }.toSet()
+        val declined = if (includeDeclined) emptySet() else prefs.declinedCopyRenames
+        val claimedCopies = mutableSetOf<String>()
+        val sure = mutableListOf<CopyRename>()
+        val unsure = mutableListOf<CopyRename>()
+        for (file in files) {
+            if (file.name in namesInFolder || !file.isFile) continue
+            val size = file.length()
+            val sameSize = children.filter { child ->
+                child.size == size &&
+                    child.name !in recordFileNames &&
+                    child.name.substringAfterLast('.', "") == file.extension
+            }
+            // Renaming a recording in the app usually keeps the old name and adds a space, "-"
+            // or "_" and more text after it, so the copy's old name is the start of the new one.
+            val byName = sameSize.filter { isNameExtendedBy(it.name, file.name) }
+            val copy = byName.singleOrNull() ?: sameSize.singleOrNull() ?: continue
+            if (!claimedCopies.add(copy.id)) continue
+            val rename = CopyRename(
+                copyUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, copy.id).toString(),
+                currentName = copy.name,
+                newName = file.name,
+                isSure = byName.size == 1,
+            )
+            if (rename.key in declined) continue
+            if (rename.isSure) sure.add(rename) else unsure.add(rename)
+        }
+        return sure + unsure
+    }
+
+    override fun renameCustomFolderCopy(rename: CopyRename): Boolean {
+        return try {
+            DocumentsContract.renameDocument(
+                context.contentResolver, Uri.parse(rename.copyUri), rename.newName
+            ) != null
+        } catch (e: Exception) {
+            Timber.e(e, "Failed to rename the copy ${rename.currentName} in the picked folder")
+            false
+        }
+    }
+
+    private class PickedFolderFile(val id: String, val name: String, val size: Long?)
+
+    private fun listPickedFolder(treeUri: Uri): List<PickedFolderFile> {
+        val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(
+            treeUri, DocumentsContract.getTreeDocumentId(treeUri)
+        )
+        val projection = arrayOf(
+            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            DocumentsContract.Document.COLUMN_SIZE,
+        )
+        val result = mutableListOf<PickedFolderFile>()
+        context.contentResolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
+            while (cursor.moveToNext()) {
+                val name = cursor.getString(1) ?: continue
+                result.add(PickedFolderFile(
+                    id = cursor.getString(0),
+                    name = name,
+                    size = if (cursor.isNull(2)) null else cursor.getLong(2),
+                ))
+            }
+        }
+        return result
+    }
+
     override fun createRecordFile(fileName: String): File {
         val recordFile = getRecordingDir()?.let {
             try {
@@ -142,4 +265,20 @@ class FileDataSourceImpl @Inject internal constructor(
     override fun requestSystemMoreMemory(context: Context, file: File, requiredSpace: Long) {
         requestAllocateSpace(context, file, requiredSpace)
     }
+}
+
+/**
+ * True when [newName] is [oldName] with more text added at the end of the name, after a space,
+ * "-" or "_", and the same extension: "2026-11-02 20.12.15.m4a" and "2026-11-02 20.12.15 home.m4a".
+ */
+internal fun isNameExtendedBy(oldName: String, newName: String): Boolean {
+    val oldExt = oldName.substringAfterLast('.', "")
+    val newExt = newName.substringAfterLast('.', "")
+    if (oldExt != newExt) return false
+    val oldBase = oldName.substringBeforeLast('.')
+    val newBase = newName.substringBeforeLast('.')
+    return oldBase.isNotEmpty() &&
+        newBase.length > oldBase.length &&
+        newBase.startsWith(oldBase) &&
+        newBase[oldBase.length] in " -_"
 }

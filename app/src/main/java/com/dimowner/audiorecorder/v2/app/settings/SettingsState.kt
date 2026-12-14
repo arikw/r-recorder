@@ -21,6 +21,7 @@ import android.os.Parcelable
 import com.dimowner.audiorecorder.v2.data.model.AudioSource
 import com.dimowner.audiorecorder.v2.data.model.BitRate
 import com.dimowner.audiorecorder.v2.data.model.ChannelCount
+import com.dimowner.audiorecorder.v2.data.model.CopyRename
 import com.dimowner.audiorecorder.v2.data.model.NameFormat
 import com.dimowner.audiorecorder.v2.data.model.RecordingFormat
 import com.dimowner.audiorecorder.v2.data.model.SampleRate
@@ -56,6 +57,13 @@ data class SettingsState(
     val storageLocation: StorageLocation = StorageLocation.PUBLIC,
     /** A line describing the folder of [storageLocation], shown under the setting. */
     val storageFolderText: String = "",
+    /** The folder recordings are saved to, as a document Uri the Files app can open, or null. */
+    val storageFolderUri: String? = null,
+    /**
+     * Result of checking names in the picked folder: null when no check is showing, empty when
+     * every copy already has its recording's name.
+     */
+    val copyRenames: List<CopyRename>? = null,
     /** True when the user previously used V1 and intentionally switched to V2. */
     val isLegacyAppUser: Boolean = false,
 ) : Parcelable

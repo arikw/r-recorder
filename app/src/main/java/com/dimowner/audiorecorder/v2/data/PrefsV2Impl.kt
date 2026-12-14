@@ -144,6 +144,14 @@ class PrefsV2Impl @Inject internal constructor(@ApplicationContext context: Cont
             }
         }
 
+    override var declinedCopyRenames: Set<String>
+        get() = sharedPreferences.getStringSet(PREF_KEY_DECLINED_COPY_RENAMES, null)?.toSet() ?: emptySet()
+        set(value) {
+            sharedPreferences.edit {
+                putStringSet(PREF_KEY_DECLINED_COPY_RENAMES, value)
+            }
+        }
+
     override var activeRecordId: Long
         get() = sharedPreferences.getLong(PREF_KEY_ACTIVE_RECORD, -1)
         set(value) {
@@ -376,6 +384,7 @@ class PrefsV2Impl @Inject internal constructor(@ApplicationContext context: Cont
         private const val PREF_KEY_RECORD_AUTHOR_NAME = "pref_key_record_author_name"
         private const val PREF_KEY_STORAGE_LOCATION = "pref_key_storage_location"
         private const val PREF_KEY_CUSTOM_STORAGE_TREE_URI = "pref_key_custom_storage_tree_uri"
+        private const val PREF_KEY_DECLINED_COPY_RENAMES = "pref_key_declined_copy_renames"
         private const val PREF_KEY_SAVE_DESCRIPTION_TO_FILE = "pref_key_save_description_to_file"
         private const val PREF_KEY_IS_LOCAL_STORAGE_INFO_SHOWN = "pref_key_is_local_storage_info_shown"
         private const val PREF_KEY_CUSTOM_NAME_FORMAT = "pref_key_custom_name_format"

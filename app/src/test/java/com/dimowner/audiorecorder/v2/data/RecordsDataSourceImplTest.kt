@@ -1,5 +1,6 @@
 /*
 * Copyright 2024 Dmytro Ponomarenko
+* Modified in 2026 by the R-Recorder fork.
 *
 * Licensed under the Apache License, Version 2.0 (the "License");
 * you may not use this file except in compliance with the License.
@@ -320,16 +321,36 @@ class RecordsDataSourceImplTest {
         every { fileDataSource.renameFile(record.path, newName) } returns renamedFile
         every { renamedFile.absolutePath } returns renamedPath
         every { recordDao.updateRecord(any()) } returns 1
+        every { fileDataSource.renameInCustomFolder(renamedFile, File(record.path).name) } returns true
 
         val result = recordsDataSourceImpl.renameRecord(record, newName)
 
         assertTrue(result)
         verify(exactly = 1) { fileDataSource.renameFile(record.path, newName) }
+        verify(exactly = 1) { fileDataSource.renameInCustomFolder(renamedFile, File(record.path).name) }
         verify(exactly = 1) {
             recordDao.updateRecord(
                 record.copy(name = newName, path = renamedPath).toRecordEntity()
             )
         }
+    }
+
+    @Test
+    fun test_renameRecord_succeeds_when_copy_in_picked_folder_fails() = runBlocking {
+        val record = testRecordEntity.toRecord()
+        val newName = "record_new_name"
+        val renamedPath = "path/record_new_name"
+        val renamedFile = mockk<File>()
+
+        every { fileDataSource.renameFile(record.path, newName) } returns renamedFile
+        every { renamedFile.absolutePath } returns renamedPath
+        every { recordDao.updateRecord(any()) } returns 1
+        every { fileDataSource.renameInCustomFolder(any(), any()) } throws Exception("No access")
+
+        val result = recordsDataSourceImpl.renameRecord(record, newName)
+
+        assertTrue(result)
+        verify(exactly = 0) { fileDataSource.renameFile(renamedPath, record.name) }
     }
 
     @Test

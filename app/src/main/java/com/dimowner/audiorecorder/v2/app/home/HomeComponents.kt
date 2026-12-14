@@ -1,5 +1,6 @@
 /*
  * Copyright 2024 Dmytro Ponomarenko
+ * Modified in 2026 by the R-Recorder fork.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -114,6 +115,7 @@ private val PLAY_CONTROLS_WIDTH = PLAY_BUTTON_SIZE * 2 + STOP_BUTTON_GAP
 fun TopAppBar(
     onImportClick: () -> Unit,
     onHomeMenuItemClick: (HomeDropDownMenuItemId) -> Unit,
+    onOpenFolderClick: (() -> Unit)? = null,
     showImportButton: Boolean = true,
     showMenuButton: Boolean = true
 ) {
@@ -126,18 +128,30 @@ fun TopAppBar(
             .padding(0.dp, 4.dp, 0.dp, 0.dp)
             .background(color = MaterialTheme.colorScheme.surface),
     ) {
-        if (showImportButton) {
-            IconButton(
-                onClick = onImportClick,
-                modifier = Modifier
-                    .padding(8.dp)
-                    .align(Alignment.CenterStart),
-            ) {
-                Icon(
-                    painter = painterResource(id = R.drawable.ic_import),
-                    contentDescription = stringResource(id = R.string.btn_import),
-                    modifier = Modifier.size(24.dp)
-                )
+        Row(modifier = Modifier.align(Alignment.CenterStart)) {
+            if (showImportButton) {
+                IconButton(
+                    onClick = onImportClick,
+                    modifier = Modifier.padding(8.dp, 8.dp, 0.dp, 8.dp),
+                ) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_import),
+                        contentDescription = stringResource(id = R.string.btn_import),
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+            }
+            if (onOpenFolderClick != null) {
+                IconButton(
+                    onClick = onOpenFolderClick,
+                    modifier = Modifier.padding(if (showImportButton) 0.dp else 8.dp, 8.dp, 8.dp, 8.dp),
+                ) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_folder_open),
+                        contentDescription = stringResource(id = R.string.storage_open_folder),
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
             }
         }
         Text(

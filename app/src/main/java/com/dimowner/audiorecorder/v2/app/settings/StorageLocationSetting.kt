@@ -14,6 +14,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,6 +44,8 @@ internal fun StorageLocationSetting(
     enabled: Boolean,
     onSelect: (StorageLocation) -> Unit,
     onFolderPicked: (Uri) -> Unit,
+    onOpenFolder: (() -> Unit)? = null,
+    onCheckNames: (() -> Unit)? = null,
 ) {
     val expanded = remember { mutableStateOf(false) }
     val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
@@ -136,6 +139,20 @@ internal fun StorageLocationSetting(
                 painter = painterResource(id = R.drawable.ic_arrow_down),
                 contentDescription = label,
             )
+        }
+        if (onOpenFolder != null || onCheckNames != null) {
+            Row(modifier = Modifier.padding(start = 56.dp)) {
+                if (onOpenFolder != null) {
+                    TextButton(onClick = onOpenFolder) {
+                        Text(stringResource(id = R.string.storage_open_folder))
+                    }
+                }
+                if (onCheckNames != null) {
+                    TextButton(onClick = onCheckNames, enabled = enabled) {
+                        Text(stringResource(id = R.string.storage_check_names))
+                    }
+                }
+            }
         }
     }
 }

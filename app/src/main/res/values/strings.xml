@@ -510,4 +510,15 @@
 	<string name="storage_location_custom_info">Recordings are copied to %s when they finish</string>
 	<string name="storage_location_public_unavailable">Not available on this Android version, using the app folder</string>
 	<string name="msg_copy_to_custom_folder_failed">Couldn\'t copy the recording to the chosen folder.</string>
+	<string name="copy_rename_title">Rename copies in your folder?</string>
+	<string name="copy_rename_message">These copies in the folder you chose still have the name they had before you renamed the recording. Checked ones will be renamed. Unchecked ones won\'t be suggested again. Tap play to listen to a copy.</string>
+	<string name="copy_rename_unsure">Only the size matches: listen before you check it</string>
+	<string name="copy_rename_listen">Listen</string>
+	<string name="copy_rename_apply">Rename (%d)</string>
+	<string name="copy_rename_later">Not now</string>
+	<string name="storage_open_folder">Open folder</string>
+	<string name="storage_open_folder_failed">Couldn\'t open the folder.</string>
+	<string name="storage_open_folder_private">Recordings are in the app\'s own folder, which the Files app can\'t show. Choose another place in Settings.</string>
+	<string name="storage_check_names">Check names</string>
+	<string name="storage_names_ok">Every copy in the folder has its recording\'s name.</string>
 </resources>
